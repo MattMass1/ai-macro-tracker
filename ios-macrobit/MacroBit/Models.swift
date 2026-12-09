@@ -282,7 +282,7 @@ struct WorkoutStatsPayload: Codable {
     }
     struct PR: Codable, Identifiable { var id: String { exercise }; var exercise: String; var maxWeight: Double; var date: String }
     struct Plan: Codable { var today: PlanDay; var next: [PlanDay] }
-    struct PlanDay: Codable, Identifiable { var id: String { type }; var type: String; var exercises: [String] }
+    struct PlanDay: Codable, Identifiable { var id: String { type }; var type: String; var exercises: [String]; var done: Bool? = nil }
     var today: Today
     var week: Week
     var coverage: Coverage

@@ -105,3 +105,17 @@ struct ContentView: View {
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in keyboardPresented = false }
     }
 }
+
+
+struct WorkoutsView: View {
+    var body: some View {
+        ZStack {
+            StudioBackground(alignment: .bottom)
+            VStack(alignment: .leading, spacing: 14) {
+                Text("Workouts").font(.largeTitle.bold())
+                EmptyState(icon: "dumbbell.fill", title: "Coming soon", message: "Your training space is taking shape. Food logging is ready in Studio.")
+                CompanionView(character: .male, state: .rest).frame(height: 224).frame(maxWidth: .infinity)
+            }.padding(16)
+        }
+    }
+}

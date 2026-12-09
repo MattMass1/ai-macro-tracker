@@ -39,6 +39,13 @@ final class APIClient {
     func saveMealAsPreset(_ id: String, _ body: SaveMealPresetBody = SaveMealPresetBody()) async throws -> PresetsPayload { try await request("api/meal/\(encoded(id))/save-preset", method: "POST", body: encode(body)) }
     func editPreset(_ body: EditPresetBody) async throws -> PresetsPayload { try await request("api/presets/edit", method: "POST", body: encode(body)) }
     func removePreset(_ body: RemovePresetBody) async throws -> PresetsPayload { try await request("api/presets/remove", method: "POST", body: encode(body)) }
+    func workoutStats() async throws -> WorkoutStatsPayload { try await request("api/workout-stats") }
+    func workouts(on date: String) async throws -> WorkoutsPayload { try await request("api/workouts/\(encoded(date))") }
+    func workoutHistory(limit: Int = 200) async throws -> WorkoutHistoryPayload { try await request("api/workouts/history?limit=\(min(max(limit, 1), 500))") }
+    func lastWorkout(exercise: String) async throws -> LastWorkoutPayload { try await request("api/workouts/last?exercise=\(encoded(exercise))") }
+    func exercises() async throws -> ExercisesPayload { try await request("api/exercises") }
+    func logWorkout(_ body: LogWorkoutBody) async throws -> WorkoutEntry { try await request("api/workout", method: "POST", body: encode(body)) }
+    func deleteWorkout(_ id: String) async throws -> DeletedPayload { try await request("api/workout/\(encoded(id))", method: "DELETE") }
     func mealSuggestions() async throws -> MealSuggestionsPayload { try await request("api/meal-suggestions") }
     func profile() async throws -> ProfilePayload { try await request("api/profile") }
     func deleteAccount() async throws { let _: AccountDeleted = try await request("api/account/delete", method: "POST", body: encode(["confirm": "DELETE"])) }

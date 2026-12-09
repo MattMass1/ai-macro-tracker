@@ -33,6 +33,12 @@ final class AppStore: ObservableObject {
     @Published var suggestions: [MealSuggestion] = []
     @Published var needsSetup = false
     @Published var profile: ProfilePayload?
+    @Published var workoutStats: WorkoutStatsPayload?
+    @Published var workoutDay: WorkoutsPayload?
+    @Published var workoutHistory: [WorkoutHistoryEntry] = []
+    @Published var exercises: [KnownExercise] = []
+    @Published var isLoadingWorkouts = false
+    @Published var workoutError: String?
     private(set) var sessionID = UUID()
     private var chatDay: String?
     private let journal: ChatJournal
@@ -44,6 +50,7 @@ final class AppStore: ObservableObject {
     private var scanEvents = Set<UUID>()
     @Published private(set) var conflictBlocked = false
     var effectiveDate: String? { day?.dayTiming?.effectiveDate }
+    var workoutDate: String? { workoutStats?.today.date ?? effectiveDate }
 
     init(api: APIClient? = nil, vault: TokenVault = DeviceTokenVault(), journal: ChatJournal = FileChatJournal()) {
         self.vault = vault
@@ -181,6 +188,7 @@ final class AppStore: ObservableObject {
     func signOut() {
         authGeneration = UUID(); vault.clear(); journal.clear()
         isSignedIn = false; day = nil; presets = []; trends = nil; suggestions = []; needsSetup = false; profile = nil
+        workoutStats = nil; workoutDay = nil; workoutHistory = []; exercises = []; workoutError = nil; isLoadingWorkouts = false
         sessionID = UUID(); chatDay = nil
         messages = []; retryTurn = nil; scanQueue = []; scanEvents = []
         conflictBlocked = false; errorMessage = nil
@@ -266,6 +274,61 @@ final class AppStore: ObservableObject {
             await refreshToday()
             return true
         } catch { if generation == authGeneration { handle(error) }; return false }
+    }
+
+    func loadWorkouts() async {
+        let generation = authGeneration
+        isLoadingWorkouts = true; defer { isLoadingWorkouts = false }
+        do {
+            let stats = try await api.workoutStats()
+            async let today = api.workouts(on: stats.today.date)
+            async let history = api.workoutHistory(limit: 200)
+            let (dayResult, historyResult) = try await (today, history)
+            guard generation == authGeneration else { return }
+            workoutStats = stats; workoutDay = dayResult; workoutHistory = historyResult.workouts; workoutError = nil
+        } catch { if generation == authGeneration { workoutFailed(error) } }
+    }
+
+    func loadExercises() async {
+        let generation = authGeneration
+        do { let result = try await api.exercises(); if generation == authGeneration { exercises = result.exercises } }
+        catch { if generation == authGeneration, (error as? APIError)?.status == 401 { signOut() } }
+    }
+
+    func lastSets(for exercise: String) async -> LastWorkoutPayload? {
+        let generation = authGeneration
+        do {
+            let result = try await api.lastWorkout(exercise: exercise)
+            return generation == authGeneration ? result : nil
+        } catch {
+            if generation == authGeneration, (error as? APIError)?.status == 401 { signOut() }
+            return nil
+        }
+    }
+
+    func logWorkout(_ body: LogWorkoutBody) async -> Bool {
+        await workoutChange { _ = try await self.api.logWorkout(body) }
+    }
+
+    func deleteWorkout(_ id: String) async -> Bool {
+        await workoutChange { _ = try await self.api.deleteWorkout(id) }
+    }
+
+    private func workoutChange(_ work: () async throws -> Void) async -> Bool {
+        guard !isMutating else { return false }
+        let generation = authGeneration
+        isMutating = true; workoutError = nil; defer { isMutating = false }
+        do {
+            try await work()
+            guard generation == authGeneration else { return false }
+            await loadWorkouts()
+            return true
+        } catch { if generation == authGeneration { workoutFailed(error) }; return false }
+    }
+
+    private func workoutFailed(_ error: Error) {
+        if let apiError = error as? APIError, apiError.status == 401 { signOut(); errorMessage = "That token didn't work"; return }
+        workoutError = error is URLError ? "The server is waking up or can't be reached. Give it about a minute, then try again." : error.localizedDescription
     }
 
     func send(_ message: String) async {
